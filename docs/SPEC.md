@@ -60,4 +60,6 @@
 
 本服务使用 `词项有序覆盖与倒排` 文本检索和 `proximity` 辅助路径。每路先确定名次，再加总 `1 / (28 + rank)`。无权限和已停用记录不进入倒排集合。授权变动以当前时间和请求时间中较晚的时间核验，特征观测仍读取请求时点。每个返回结果附业务判定理由、来源和对象修订号。`metrics.considered` 等于 `eligible + withheld`，`rendered` 受结果数量上限约束。
 
+每单核验预算按 `max(8, limit × 2)` 派生，各路召回的融合候选按名次依次核验，预算耗尽即截断，只交付已核实的班；`metrics.truncated` 记录因预算未核验的候选数。文字召回有命中但可报班不足 `limit` 时，在剩余预算内核验未命中的可见班，可报的补入班次单末尾（`details.backfill=true`，`sources` 为空），`metrics.backfilled` 记录补缺交付数。补缺班与命中班走同一套材料、工具与曝光上限核验，且同样受停课信号与版本约束：停课或课表改版后即失效，不再推荐。
+
 `status=insufficient_evidence` 表示没有可返回的业务结果。常见请求错误包括 `OBJECT_REQUIRED`、`REQUEST_ID_CONFLICT`、`EDITION_ADVANCED`。写请求和读取发布状态要求配置的操作员令牌，匿名查询只能使用读者权限，不能承接其他查询的会话上下文。

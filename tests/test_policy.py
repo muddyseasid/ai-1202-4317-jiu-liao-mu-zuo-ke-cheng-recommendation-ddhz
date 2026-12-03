@@ -59,7 +59,9 @@ class TestDecision(Workspace):
         self.install_observations()
         choices, supply=self.choose()
         accepted=[entry.hit.row['key'] for entry in (*choices.allowed,*choices.withheld)]
-        self.assertCountEqual(accepted,[hit.row['key'] for hit in supply.hits])
+        # 每个被核验的候选恰好裁决一次；预算足以覆盖全部命中候选，补缺候选也各裁决一次。
+        self.assertEqual(len(accepted),len(set(accepted)))
+        self.assertTrue({hit.row['key'] for hit in supply.hits} <= set(accepted))
         self.assertTrue(all(hit.hit.edition==1 for hit in choices.allowed))
 
     def test_rejects_unknown_request_facts(self):

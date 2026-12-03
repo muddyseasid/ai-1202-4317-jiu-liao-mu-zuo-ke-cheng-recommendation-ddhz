@@ -8,34 +8,41 @@ def unseen_exposures(es, member, instant):
     return {impression['receipt'] for impression in es if impression['arm'] == member and instant-impression['at'] < 7*86400}
 
 
+def verification_budget(size):
+    """每单核验预算：各路召回的融合候选与补缺共用，随请求的结果数量上限伸缩。"""
+    return max(8, size*2)
+
+
+def assess(hit, artisan, states, instant):
+    """核验单个候选班次，返回可报或拒收的裁决。"""
+    sheet = hit.row['fields']
+    matched = set(artisan.materials) & set(sheet['materials'])
+    if not matched or not set(sheet['tools']).issubset(artisan.tools):
+        return refuse(hit, 'MATERIAL_OR_TOOL_UNAVAILABLE')
+    if sheet['skill'] > artisan.skill or sheet['hours'] > artisan.hours or sheet['free_seats'] == 0:
+        return refuse(hit, 'SESSION_NOT_BOOKABLE')
+    observed = states.get(hit.row['key'])
+    dates = unseen_exposures(observed.exposure if observed else (), artisan.profile, instant)
+    if len(dates) >= artisan.frequency_cap:
+        return refuse(hit, 'RECENT_EXPOSURE_LIMIT', times=len(dates))
+    base = len(matched)/max(1,len(set(sheet['materials'])))
+    score = base*2 + hit.score - len(dates)*0.8
+    return allow(hit, 'SESSION_SUGGESTED', score, facilitator=sheet['facilitator'],
+                 material_overlap=sorted(matched), prior_impressions=len(dates))
+
+
 def evaluate(hits, artisan, frame, states, intent):
     qualified, no_session = [], []
     for hit in hits:
-        sheet = hit.row['fields']
-        matched = set(artisan.materials) & set(sheet['materials'])
-        if not matched or not set(sheet['tools']).issubset(artisan.tools):
-            no_session.append(refuse(hit, 'MATERIAL_OR_TOOL_UNAVAILABLE'))
-            continue
-        if sheet['skill'] > artisan.skill or sheet['hours'] > artisan.hours or sheet['free_seats'] == 0:
-            no_session.append(refuse(hit, 'SESSION_NOT_BOOKABLE'))
-            continue
-        observed = states.get(hit.row['key'])
-        dates = unseen_exposures(observed.exposure if observed else (), artisan.profile, frame.at)
-        if len(dates) >= artisan.frequency_cap:
-            no_session.append(refuse(hit, 'RECENT_EXPOSURE_LIMIT', times=len(dates)))
-            continue
-        base = len(matched)/max(1,len(set(sheet['materials'])))
-        score = base*2 + hit.score - len(dates)*0.8
-        qualified.append((hit, score, len(dates), sorted(matched)))
+        verdict = assess(hit, artisan, states, frame.at)
+        (qualified if verdict.eligible else no_session).append(verdict)
     seen = Counter()
     picked = []
     while qualified:
-        best = min(qualified, key=lambda row: (seen[row[0].row['fields']['facilitator']],-row[1],row[0].row['key']))
+        best = min(qualified, key=lambda entry: (seen[entry.details['facilitator']],-entry.value,entry.hit.row['key']))
         qualified.remove(best)
-        hit, score, count, overlap = best
-        local = hit.row['fields']['facilitator']
-        seen[local] += 1
-        picked.append(allow(hit, 'SESSION_SUGGESTED', score, facilitator=local, material_overlap=overlap, prior_impressions=count))
+        seen[best.details['facilitator']] += 1
+        picked.append(best)
     return picked + no_session
 
 

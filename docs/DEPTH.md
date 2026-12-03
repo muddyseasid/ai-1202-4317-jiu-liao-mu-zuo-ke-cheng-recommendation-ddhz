@@ -28,5 +28,7 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/woodagain/course_search/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/woodagain/workshop_card/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/woodagain/semester_editions/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-56 | 融合候选过深拖慢在线响应 | 各路召回共用每单核验预算，耗尽截断，只交付已核实的班 | `src/woodagain/revisit_limits/service.py`、`src/woodagain/revisit_limits/limits_rules.py` | `tests/test_budget.py::TestVerificationBudget::test_shared_budget_truncates_deep_candidates` |
+| TRAP-57 | 文字召回有命中却凑不齐可报班 | 额度内核验未命中的可见班，可报的补缺，停课或改版后即失效 | `src/woodagain/course_search/service.py`、`src/woodagain/revisit_limits/service.py` | `tests/test_budget.py::TestVerificationBudget::test_non_hit_bookable_classes_fill_up_to_limit` |
 
 变动的完整示例在 `sample_data/class-catalog.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。

@@ -5,11 +5,13 @@ def compile_result(frame, query, retrieved, decided):
     labels = Counter()
     response = []
     exposures = 0
+    backfilled = 0
     for decision in (*decided.allowed,*decided.withheld):
         exposures += 1
         if not decision.eligible:
             labels[decision.reason] += 1
         elif len(response) < frame.size:
+            backfilled += 1 if decision.details.get('backfill') else 0
             details, evidence = decision.hit.row, decision.hit
             row = {attr:details[attr] for attr in ('key','label','revision','group')}
             row.update(until=details['closes'],rank=len(response)+1)
@@ -17,14 +19,16 @@ def compile_result(frame, query, retrieved, decided):
             row['sources'] = list(evidence.routes)
             row['matched'] = list(evidence.overlap)
             response.append(row)
-    if exposures != len(retrieved.hits):
+    verified = len(retrieved.hits) - decided.truncated + decided.backfill_verified
+    if exposures != verified:
         raise RuntimeError('one or more candidates lack a response record')
     matched = {term for outcome in response for term in outcome['matched']}
     window = set(query.positive)
     matched_count = len(matched.intersection(window))
     metrics = dict(considered=exposures,indexed=retrieved.pool_size,rendered=len(response),
                    eligible=exposures-sum(labels.values()),withheld=sum(labels.values()),
-                   query_coverage=(matched_count/len(window)) if window else 0.0)
+                   query_coverage=(matched_count/len(window)) if window else 0.0,
+                   truncated=decided.truncated,backfilled=backfilled)
     return response,labels,metrics
 
 

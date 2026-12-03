@@ -31,4 +31,6 @@ def retrieve(intent, edition, frame, live):
         rating,evidence = scores[ref]
         entity = indexed.documents[ref]
         ledger.append(Hit(entity,rating,evidence,indexed.matched(ref,terms),labels[0]))
-    return Retrieval(*labels,tuple(ledger),len(pool),counts)
+    extras = tuple(Hit(row,0.0,(),indexed.matched(row['key'],terms),labels[0])
+                   for row in pool if row['key'] not in scores)
+    return Retrieval(*labels,tuple(ledger),len(pool),counts,extras)
